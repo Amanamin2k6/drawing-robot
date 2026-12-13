@@ -1,9 +1,13 @@
 using System.Drawing.Drawing2D;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ServoCalibration;
 
 internal sealed class SketchWindow : Form
 {
+    private const int MaxStrokes = 128;
+    private const int MaxPoints = 4096;
     private readonly SketchSurface surface;
     private readonly NumericUpDown size = new()
     {
@@ -37,15 +41,17 @@ internal sealed class SketchWindow : Form
         BackColor = Color.FromArgb(246, 248, 246);
         ForeColor = Color.FromArgb(25, 44, 52);
 
-        Add(new Label { Text = "Sketch", Font = new Font("Segoe UI", 24, FontStyle.Bold) }, 24, 15, 552, 47);
-        Add(new Label { Text = "Draw a stroke with the mouse, or add a preset shape." }, 25, 66, 550, 25);
+        Add(new Label { Text = "Sketch", Font = new Font("Segoe UI", 24, FontStyle.Bold) }, 24, 15, 270, 47);
+        Add(new Label { Text = "Longest side (mm)", TextAlign = ContentAlignment.MiddleRight }, 368, 25, 121, 31);
+        Add(size, 496, 26, 79, 28);
+        Add(new Label { Text = "Draw with the mouse, add a shape, or import a camera scan." }, 25, 66, 550, 25);
         Add(surface, 25, 96, 550, 282);
-        AddButton("Add L", 25, 389, 79, () => surface.AddPreset(false));
-        AddButton("Add square", 111, 389, 115, () => surface.AddPreset(true));
-        undo = AddButton("Undo", 234, 389, 62, surface.Undo);
-        clear = AddButton("Clear", 303, 389, 62, surface.ClearDrawing);
-        Add(new Label { Text = "Longest side (mm)", TextAlign = ContentAlignment.MiddleRight }, 368, 389, 121, 31);
-        Add(size, 496, 390, 79, 28);
+        AddButton("Add L", 25, 389, 63, () => surface.AddPreset(false));
+        AddButton("Add square", 94, 389, 93, () => surface.AddPreset(true));
+        AddButton("Demo shapes", 193, 389, 108, surface.AddDemoShapes);
+        undo = AddButton("Undo", 307, 389, 60, surface.Undo);
+        clear = AddButton("Clear", 373, 389, 60, surface.ClearDrawing);
+        AddButton("Import scan…", 439, 389, 136, ImportScan);
         Add(status, 25, 429, 550, 38);
         check = AddButton("Check path", 25, 474, 122, Check);
         trace = AddButton("Air trace", 155, 474, 106, () => { DialogResult = DialogResult.OK; }, !paperReady);
@@ -64,6 +70,72 @@ internal sealed class SketchWindow : Form
     {
         status.Text = checkPath(Strokes, SizeInMillimeters);
     }
+
+    private void ImportScan()
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = "Import a camera scan",
+            Filter = "Camera stroke file (*.json)|*.json"
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            var (points, bounds) = ReadScan(picker.FileName);
+            if (surface.HasDrawing && MessageBox.Show(this, "Replace the current sketch with the imported scan?",
+                    "Import camera scan", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            float extent = Math.Max(bounds.Width, bounds.Height);
+            size.Value = Math.Min(size.Maximum, Math.Round((decimal)extent, size.DecimalPlaces));
+            surface.ShowScan(points, bounds);
+            status.Text = extent > (float)size.Maximum
+                ? $"Scan measured {extent:F1} mm across. Drawing size set to the {size.Maximum:F0} mm maximum."
+                : $"Imported {points.Count} stroke(s). Longest side measured {extent:F1} mm.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        {
+            status.Text = error is JsonException ? "Choose a valid camera stroke JSON file." : error.Message;
+        }
+    }
+
+    private static (List<PointF[]> Strokes, RectangleF Bounds) ReadScan(string filename)
+    {
+        using var file = File.OpenRead(filename);
+        if (file.Length > 1_048_576) throw new InvalidDataException("The camera stroke file is too large.");
+        var scan = JsonSerializer.Deserialize<CameraScan>(file);
+        if (scan is not { Version: 1, Units: "mm", Strokes.Length: > 0 and <= MaxStrokes })
+            throw new InvalidDataException("Choose a version 1 camera stroke file measured in millimeters.");
+
+        var result = new List<PointF[]>();
+        int count = 0;
+        foreach (var stroke in scan.Strokes)
+        {
+            if (stroke == null || stroke.Length < 2 || stroke.Length > MaxPoints - count ||
+                stroke.Any(point => point is not { Length: 2 } ||
+                    point.Any(coordinate => !float.IsFinite(coordinate) || coordinate is < 0 or > 750)))
+                throw new InvalidDataException("The scan contains malformed points or exceeds the sketch limits.");
+
+            var points = stroke.Select(point => new PointF(point[0], point[1])).ToArray();
+            if (points.Skip(1).All(point => point == points[0]))
+                throw new InvalidDataException("The scan contains a stroke with no movement.");
+            result.Add(points);
+            count += points.Length;
+        }
+
+        var all = result.SelectMany(stroke => stroke).ToArray();
+        var bounds = RectangleF.FromLTRB(all.Min(point => point.X), all.Min(point => point.Y),
+            all.Max(point => point.X), all.Max(point => point.Y));
+        if (Math.Max(bounds.Width, bounds.Height) < 0.5f)
+            throw new InvalidDataException("The scan is smaller than the minimum drawing size of 0.5 mm.");
+        return (result, bounds);
+    }
+
+    private sealed record CameraScan(
+        [property: JsonPropertyName("version")] int Version,
+        [property: JsonPropertyName("units")] string? Units,
+        [property: JsonPropertyName("strokes")] float[][][]? Strokes);
 
     private void ResetStatus()
     {
@@ -102,8 +174,6 @@ internal sealed class SketchWindow : Form
 
     private sealed class SketchSurface : Control
     {
-        private const int MaxStrokes = 128;
-        private const int MaxPoints = 4096;
         private readonly List<List<PointF>> strokes;
         private List<PointF>? drawing;
         internal bool HasDrawing => strokes.Any(stroke => stroke.Count > 1);
@@ -131,6 +201,35 @@ internal sealed class SketchWindow : Form
             Invalidate();
         }
 
+        internal void AddDemoShapes()
+        {
+            const int circleSegments = 32;
+            const int demoPoints = 5 + 5 + circleSegments + 1;
+            if (strokes.Count + 3 > MaxStrokes || strokes.Sum(stroke => stroke.Count) + demoPoints > MaxPoints)
+                return;
+
+            float side = Math.Min(Width / 5f, Height / 3f);
+            float top = Height * 0.28f - side / 2;
+            strokes.Add(ClosedRectangle(Width * 0.30f - side * 0.7f, top, side * 1.4f, side));
+            strokes.Add(ClosedRectangle(Width * 0.70f - side / 2, top, side, side));
+
+            var circle = new List<PointF>(circleSegments + 1);
+            for (int segment = 0; segment < circleSegments; segment++)
+            {
+                double angle = segment * Math.Tau / circleSegments;
+                circle.Add(new(Width * 0.50f + side / 2 * (float)Math.Cos(angle),
+                    Height * 0.72f + side / 2 * (float)Math.Sin(angle)));
+            }
+            circle.Add(circle[0]);
+            strokes.Add(circle);
+            Changed?.Invoke();
+            Invalidate();
+        }
+
+        private static List<PointF> ClosedRectangle(float left, float top, float width, float height) =>
+            [new(left, top), new(left, top + height), new(left + width, top + height),
+                new(left + width, top), new(left, top)];
+
         internal void Undo()
         {
             if (strokes.Count == 0) return;
@@ -142,6 +241,20 @@ internal sealed class SketchWindow : Form
         internal void ClearDrawing()
         {
             strokes.Clear();
+            Changed?.Invoke();
+            Invalidate();
+        }
+
+        internal void ShowScan(IReadOnlyList<PointF[]> points, RectangleF bounds)
+        {
+            const float margin = 14;
+            float scale = Math.Min((Width - 2 * margin) / Math.Max(bounds.Width, 0.01f),
+                (Height - 2 * margin) / Math.Max(bounds.Height, 0.01f));
+            float left = (Width - bounds.Width * scale) / 2;
+            float top = (Height - bounds.Height * scale) / 2;
+            strokes.Clear();
+            strokes.AddRange(points.Select(stroke => stroke.Select(point =>
+                new PointF(left + (point.X - bounds.X) * scale, top + (point.Y - bounds.Y) * scale)).ToList()));
             Changed?.Invoke();
             Invalidate();
         }

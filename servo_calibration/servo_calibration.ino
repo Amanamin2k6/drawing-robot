@@ -7,8 +7,10 @@ const uint8_t DRIVER_ADDRESS = 0x40;
 const uint8_t JOINT_COUNT = 6;
 Adafruit_PWMServoDriver pwm(DRIVER_ADDRESS);
 const int CENTER = 1500;
-const int MIN_PULSE = 1000;
-const int MAX_PULSE = 2000;
+const int MIN_PULSE = 500;
+const int MAX_PULSE = 2500;
+const uint8_t WRIST_PITCH_CHANNEL = 3;
+const int WRIST_PITCH_MAX_PULSE = 3000;
 const int JOG_STEP = 5;
 const unsigned long HEARTBEAT_TIMEOUT = 1500;
 
@@ -29,6 +31,10 @@ void reportPosition() {
   Serial.print(activeChannel);
   Serial.print(' ');
   Serial.println(activePulse);
+}
+
+int maximumPulseForChannel(uint8_t channel) {
+  return channel == WRIST_PITCH_CHANNEL ? WRIST_PITCH_MAX_PULSE : MAX_PULSE;
 }
 
 uint16_t pulseTicks(int pulse) {
@@ -76,7 +82,7 @@ void handleGroup(const char *next, bool arming) {
     char *end;
     long pulse = strtol(next, &end, 10);
     const char delimiter = channel + 1 == JOINT_COUNT ? '\0' : ' ';
-    if (end == next || *end != delimiter || (pulse != 0 && (pulse < MIN_PULSE || pulse > MAX_PULSE))) {
+    if (end == next || *end != delimiter || (pulse != 0 && (pulse < MIN_PULSE || pulse > maximumPulseForChannel(channel)))) {
       Serial.println(F("ERR Invalid group position."));
       return;
     }
@@ -160,7 +166,7 @@ void handleCommand(const char *command) {
   }
   const char *pulseStart = end + 1;
   long pulse = strtol(pulseStart, &end, 10);
-  if (end == pulseStart || *end || pulse < MIN_PULSE || pulse > MAX_PULSE) {
+  if (end == pulseStart || *end || pulse < MIN_PULSE || pulse > maximumPulseForChannel(channel)) {
     Serial.println(F("ERR Invalid pulse."));
     return;
   }

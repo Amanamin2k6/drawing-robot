@@ -1,138 +1,78 @@
-# Drawing Robot Project Handoff
+# Setup and calibration
 
-Start with the [team README](README.md) for the current Windows sketchpad and Mega firmware. The [desktop servo calibration](#desktop-servo-calibration) section below covers the current workflow in more detail.
-
-## Standalone prototype notes
-
-The original hardware joystick and pen revolver design below documents the standalone prototype as of December 6, 2026.
-
-## Goal
-Build a 3-DOF robot that draws on paper:
-- **Joystick** moves the pen (velocity control in Cartesian X/Y on the paper).
-- **Buttons** select pen color via a **pen revolver** (multi-pen turret) at the end effector; one button toggles pen up/down.
-- **Webcam** (optional, later) to monitor/correct the pen position.
-
-## Hardware the user OWNS
-| Item | Notes |
-|---|---|
-| ELEGOO Mega 2560 R3 (ATmega2560) | Main controller. I2C on pins 20 (SDA) / 21 (SCL). |
-| HUAREW PCA9685 16-ch PWM servo driver (×2) | Only one needed (I2C addr 0x40); second is spare. |
-| diymore ROT3U 6DOF aluminium robot arm kit, with 6× MG996R servos | Joints: base yaw, shoulder, elbow, wrist pitch, wrist roll, gripper. |
-
-## Hardware still NEEDED (not yet confirmed purchased)
-- **6 V, 10 A power supply** for servos → PCA9685 **V+ screw terminal** (never power servos from the Mega 5V). Add ~1000 µF capacitor on V+.
-- Analog thumb joystick module (KY-023) + 4 push buttons.
-- 3D-printed **4-pen revolver drum** to replace the claw, with **spring-loaded pen holders** (essential — arm Z accuracy is ±few mm).
-- USB webcam (optional, later phase).
-
-## Key design decisions (already made — don't re-litigate without reason)
-1. **The ROT3U kit is the robot.** 3 user DOF = base + shoulder + elbow → X/Y/Z of pen tip.
-2. **Pen up/down = Z move** via IK (no separate lift servo).
-3. **Wrist pitch is automatic**: `wrist = -(shoulder + elbow)` keeps the tool axis horizontal.
-4. **Wrist roll = pen revolver.** Drum with 4 pens radially at **60° spacing** (fits MG996R's 180° range: 0/60/120/180°), mounted on the roll bracket; the pen pointing straight down is active. Claw/gripper removed (channel 5 free).
-5. **Standalone firmware on the Mega** (no PC needed). PC/webcam added later over USB serial.
-6. Joystick = velocity control: dead zone 8%, squared expo, MAX_SPEED 40 mm/s (slow because MG996R jitter).
-7. Elbow-up IK solution only (never switch configurations mid-stroke).
-8. Expected precision ~±2–3 mm (MG996R deadband + kit bracket slop; kit MG996Rs are often counterfeit). Accepted for v1.
-
-### Upgrade path discussed (not chosen)
-Earlier in the conversation we considered a SCARA build with NEMA17 steppers + TMC2209 drivers for sharper lines. Dropped once the user revealed the ROT3U kit. Could revisit if precision is insufficient.
+Use the [README](README.md) to reproduce the video presentation. The procedures here cover the hardware and the Windows application.
 
 ## Wiring
-| From | To |
-|---|---|
-| Mega 20 (SDA) / 21 (SCL) | PCA9685 SDA / SCL |
-| Mega 5V / GND | PCA9685 VCC / GND (logic only) |
-| 6 V PSU + / − | PCA9685 V+ terminal |
-| Joystick VRx / VRy / SW | A0 / A1 / D2 |
-| Color buttons 1–4 | D3, D4, D5, D6 → other leg to GND (INPUT_PULLUP) |
-| **All grounds common** | Mega, PCA9685, PSU |
 
-### PCA9685 channel map
-| Ch | Servo | Role |
-|---|---|---|
-| 0 | Base | yaw (left/right) |
-| 1 | Shoulder | IK |
-| 2 | Elbow | IK |
-| 3 | Wrist pitch | auto-level |
-| 4 | Wrist roll | pen revolver |
-| 5 | Gripper | unused / removed |
+| Connection | Destination |
+| --- | --- |
+| Mega SDA (pin 20) and SCL (pin 21) | PCA9685 SDA and SCL, address 0x40 |
+| Mega 5 V and GND | PCA9685 logic VCC and GND |
+| External servo supply | PCA9685 V+ and GND, with a ground shared with the Mega |
+| PCA9685 CH 0 | Base yaw |
+| PCA9685 CH 1 | Shoulder |
+| PCA9685 CH 2 | Elbow |
+| PCA9685 CH 3 | Wrist pitch |
+| PCA9685 CH 4 | Wrist roll |
+| PCA9685 CH 5 | Gripper, unused in the writing setup |
 
-## Firmware
-File: [`drawing_arm/drawing_arm.ino`](drawing_arm/drawing_arm.ino)
-Requires **Adafruit PWM Servo Driver Library**.
-**Status:** Builds for the Mega 2560. Drawing motion is still untested. The IK was hand-checked with sample link lengths (computed joint positions land on the target).
+The writing arm uses the ROT3U frame and a three-crayon holder. Power the Mega over USB and use a separate regulated supply rated for the connected servos. The video shows the bench supply set to 5.0 V. The firmware communicates at 115200 baud.
 
-What it does:
-- `ik(x,y,z)` → base yaw, shoulder (from horizontal, up +), elbow (relative, elbow-up = negative), wrist pitch (auto-level).
-- `applyPose()` maps joint angles → servo degrees via per-joint `offset` + `sign`, then to µs (500–2500).
-- 50 Hz loop: joystick → integrate X/Y → clamp to work area → IK → servos. If IK fails, position isn't updated.
-- D2 toggles pen (smooth Z ramp). D3–D6 change color: lift → rotate roll servo → wait 600 ms → lower if it was down.
-- **Serial calibration mode** (115200, Newline): `"<ch> <deg>"` moves one servo directly and pauses joystick; `"go"` resumes.
+## Prepare the demo park pose
 
-Coordinate frame: x = forward from base, y = left, z = up from paper surface. Work area x 110–200, y ±80 mm (placeholder).
+Support the arm and leave external servo power off while setting the initial commands.
 
-### Placeholders the user must fill in
-- `BASE_H`, `L_UPPER`, `L_FORE`, `TOOL_X`, `TOOL_DROP` — measure the real arm (mm). Current values are guesses.
-- `joints[].offset` / `.sign` — from the calibration procedure below.
-- `Z_DOWN`, `Z_UP`, `TURRET_ANGLE[]`, possibly `US_MIN/US_MAX`.
+1. Connect the app to the Mega, open **Arm control**, and select CH 0–4. Leave CH 5 unchecked.
+2. Confirm the support checkbox and press **Enable selected at home**. Set the five targets to the park values below. Use the arrow keys on a focused slider for 5 µs increments.
+3. Choose **Move together**. Wait until all five **Commanded** values match the table. The [RGB setup](camera_processing/calibration/demo-abc-hello.json) uses this exact start and end pose.
+4. With the arm clear to settle into the raised pose, turn on external servo power. Verify the green crayon is selected at park and the holder clears both the paper and nearby equipment.
 
-## Bring-up procedure (next steps, in order)
-1. **Calibrate** (arm lifted off table): use Serial `"<ch> <deg>"` to find, for ch 0–3, the servo angle at each joint's zero pose → `offset`. Nudge +10° to determine `sign` (shoulder/elbow: up = +).
-2. **First draw test with one pen held in the original claw** (set `TOOL_X`/`TOOL_DROP` to claw geometry). Verify the stick moves the pen the right way in mm.
-3. Tune `Z_DOWN` for solid lines without lifting the arm.
-4. Design + print the revolver drum, mount on wrist roll, tune `TURRET_ANGLE[]`.
-5. **Webcam phase (optional):** overhead camera; ArUco markers on paper corners → `cv2.findHomography` (pixels→mm); marker on end effector for tracking; Python/OpenCV on PC reads serial, overlays crosshair + current color, optionally sends position corrections.
+| Demo park | CH 0 | CH 1 | CH 2 | CH 3 | CH 4 | CH 5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Commanded pulse in µs | 1380 | 1840 | 820 | 2125 | 1745 | Off |
 
-## Open items / offered next work
-- [ ] User to measure arm dimensions and report them.
-- [ ] User's **pen diameter** is unknown → needed to design the revolver drum (OpenSCAD offered, sized for MG996R horn).
-- [ ] Optional: standalone servo-calibration sketch.
-- [ ] Optional: Python joystick/webcam controller and a serial protocol (e.g. `M x y`, `P up|down`, `C n`) for PC control.
-- [ ] Confirm whether user has the 6 V 10 A PSU, joystick, buttons, 3D printer.
+| Crayon | CH 4 pulse in µs |
+| --- | ---: |
+| Red | 2445 |
+| Green | 1745 |
+| Blue | 1045 |
 
-## Known risks / gotchas
-- Servo brownouts if powered from the Mega or an undersized PSU → resets / erratic motion.
-- Joystick center is sampled at boot — don't touch the stick at power-up.
-- `rampZ()` and `changeColor()` are blocking (fine for now).
-- IK guard rejects `|c2| > 0.98` (near-straight/folded arm); points near work-area edges may be unreachable depending on real dimensions — adjust X/Y limits after measuring.
-- If a joint moves backwards, flip its `sign` (don't rewire).
+## Joint control and text calibration
 
-## Desktop servo calibration
+- In single-joint calibration, select the actual PCA9685 channel. Verify the home pulse and usable endpoints with small jogs while watching for clearance. With PWM off, enable **Use saved jog limits** to apply the measured limits. The app stores these settings under the current user's local application data in the DrawingRobot folder.
+- In **Arm Control**, **Use saved travel limits** applies the stored ranges to group motion. The firmware accepts pulses between 500 and 2500 µs, with up to 3000 µs for wrist pitch. Determine the physical range on the assembled arm before moving. The Mega acknowledges coordinated updates and limits step size to 5 µs per joint.
+- Text playback checks the selected channels, exact park pose, pulse limits, and path length before sending movement. Color changes happen at the setup's raised roll-change pose. **Air trace** leaves the crayon above the sheet. The controller reports commanded pulses, so use the arm or a camera to check the actual position.
+- Text profiles specify the raised park and transit poses, each crayon's wrist-roll pulse, and measured contact rows. Each row stores paper reach in millimeters followed by shoulder, elbow, and pitch pulses. Record contact where the crayon touches before the holder does. Recheck clearance during a raised roll sweep when the holder changes.
+- The RGB profile includes two preset placements and optional shoulder adjustments for the drawing strokes. The extra adjustments for the tops of C and O apply to those letters using the default demo crayon. The [black-crayon setup](camera_processing/calibration/text-setup-black.json) is available for the earlier mount.
+- To sample the alphabet on a sheet, use separate runs of **ABC**, **DEFGH**, **IJKLM**, **NOPQR**, **STUVW**, and **XYZ**. Park before moving the paper to the next clean strip. Text length is limited by the taught strip and the number of motion steps.
 
-Use [the calibration sketch](servo_calibration/servo_calibration.ino) on the Mega and launch [the Windows calibration panel](servo_calibration/desktop/Start%20Calibration.cmd). The panel builds with the .NET 8 SDK. It uses USB serial at 115200 and the PCA9685 at `0x40`.
+## Sketchpad and Cartesian control
 
-1. With servo power off, plug one unloaded servo into the PCA9685 and note the channel printed next to its connector. Keep the Mega and PCA9685 grounds connected.
-2. Connect to the Mega in the panel and select the physical channel. The joint name shows the intended wiring from the table above. Use **Home pulse** to save a starting pulse you have verified for that joint. For an unverified joint, disconnect the linkage and check the starting pulse first. Turn on servo power, then select **Enable** at the pulse shown.
-3. Use the joystick or choose a jog amount of 5, 10, 25, or 50 µs. The target slider previews a position until you click **Move to target**. Each move stays inside the displayed range and uses acknowledged steps of at most 5 µs. **Hold position** cancels the rest of a move while keeping PWM on.
-4. Manual jog defaults to 1000–2000 µs on all channels. With PWM off, select **Use saved jog limits** to apply the stored limits to manual jog. In that mode, an unsaved endpoint starts 25 µs from home and can be extended in 25 µs increments. Save each endpoint inside the freely moving range. **Signal off** releases the servo before you select another channel. Switch off servo power if the joint binds or buzzes.
+The end-effector joystick uses the arm's saved geometry and servo angle measurements. Enter the shoulder height, both link lengths, and the tip offsets in **Setup**. Measure each joint at two clear pulses and save its lower and upper travel. Calibrate again after changing the linkage or holder.
 
-The panel saves commanded pulse limits by channel in `%LOCALAPPDATA%\DrawingRobot\servo-limits.json`. The MG996R provides no position feedback through the PCA9685, so verify which joint moved and where it moves freely by watching it. The drawing sketch has its own calibration values.
+Use **Teach paper** to record light contact at three points on the secured sheet, starting at the upper left, then directly right, then directly below the first point. Set the lift and choose **Use paper area**. In **Sketch**, draw freehand, select a built-in shape, or import an OpenCV stroke file. Set the longest side in millimeters, then check and air-trace the path before drawing.
 
-### Coordinated arm control
+## Cameras and OpenCV
 
-Turn off single-joint PWM and open **Arm control** in the desktop panel. Select the joints you want to drive, set their targets, and choose **Enable selected at home**, followed by **Move together**. The panel uses each saved limit when available and starts with up to 25 µs on either side of the home pulse for unsaved travel. The Mega acknowledges each simultaneous update and limits every joint to a 5 µs step per update. **Hold position** pauses the move at the last command. **Signal off** turns off the selected joints and lets you change the selection.
+**Cameras…** opens optional top and side previews with the Microsoft Edge WebView2 Runtime. Assign the two camera devices and enable **Share locally** if using the OpenCV capture tool. Sharing makes the latest frame pair available to processes under the same Windows user account. Stop sharing when finished. The app does not record or upload the previews.
 
-Support the arm while setting up, and size the servo supply for the selected joints before a powered group test. These controls use commanded pulse widths and coordinate timing across joints.
+From PowerShell in the repo, install the Python tools and capture a top frame. An overhead photo can also be supplied directly. Keep the four corners of a known-size sheet and the drawing visible.
 
-### End effector joystick
+```powershell
+py -3 -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r .\camera_processing\requirements.txt
+& .\.venv\Scripts\python.exe .\camera_processing\scan_drawing.py capture "$env:TEMP\robot-top.png"
+& .\.venv\Scripts\python.exe .\camera_processing\scan_drawing.py calibrate "$env:TEMP\robot-top.png" "$env:TEMP\robot-paper.json" --paper letter
+& .\.venv\Scripts\python.exe .\camera_processing\scan_drawing.py scan "$env:TEMP\robot-top.png" "$env:TEMP\robot-paper.json" "$env:TEMP\robot-scan" --ink blue
+```
 
-If the Cartesian calibration is incomplete, the joystick opens in joint jog mode. Hold left or right to jog the base, up or down to jog the shoulder, and use the elbow buttons for the elbow. Wrist pitch holds at its home pulse. This mode uses small moves around home and honors any tighter saved travel limits.
+Click the four paper corners from top left clockwise and press Enter. For RGB lettering, scan once per color with `--ink red`, `--ink green`, or `--ink blue`. The scanner corrects perspective, extracts strokes, and saves an overlay and a stroke JSON file. Inspect the overlay before using **Sketch → Import scan…**. Recalibrate when the paper or camera moves.
 
-With group PWM off, open **Arm control → End effector joystick → Setup**. Save usable lower and upper pulses in single-joint calibration for the base, shoulder, elbow, and wrist pitch (channels 0–3). Measure the shoulder height above the work surface, the shoulder-to-elbow and elbow-to-wrist distances, and the forward and down offsets from the wrist pivot to the tip with the tool level.
+| Script | Use |
+| --- | --- |
+| [scan_drawing.py](camera_processing/scan_drawing.py) | Capture, calibrate, and measure paper strokes. Use its scan help for region, outline, and circle options. |
+| [track_wrist.py](camera_processing/track_wrist.py) | Log the wrist's pixel path from a raised trace in the top-camera feed. |
+| [make_circle_path.py](camera_processing/make_circle_path.py) | Generate a circle from measured reach and contact poses. |
+| [make_demo_text.py](camera_processing/make_demo_text.py) | Preview uppercase text and export single-crayon pulse paths from a measured contact profile. |
 
-For each of those four joints, record its signed angle at two tested pulses within its saved travel. Base zero points forward. Shoulder zero is horizontal. The elbow and wrist angles are measured relative to their preceding link, with positive angles raising the next link. At the saved home pose, keep the elbow bent and the tool clear of the work surface.
-
-The joystick moves the commanded tip forward, backward, left, and right. Hold **Raise** or **Lower** for Z. The tool keeps its home-pose pitch, and release holds the current position. The panel calculates poses inside saved joint limits and keeps the tip above the work surface. It estimates position from the arm model and requires visual checks for physical clearance.
-
-With both tool offsets set to zero, calibrate the shoulder and elbow to control the wrist pivot. Leaving the base reference blank holds the current base command during manual jog. Save tested base limits to enable the floor preview. **Run L** checks the full path before it moves. A wrist-only trace first moves to a raised starting pose, then traces a straight reach followed by a short base arc at the same height. With base-angle calibration, the sideways leg is straight. With pen offsets and wrist pitch calibrated, the raised L starts from the current pose. **Hold trace** stops the trace and holds the current command.
-
-### Draw from the sketchpad
-
-Open **Sketch** to draw with the mouse or add an L or square. Set **Longest side (mm)** to choose the physical size. With only the wrist calibrated, **Check path** checks a raised preview centered around the current position, or home while PWM is off. Use **Air trace** with the arm enabled to run that preview.
-
-1. Mount the pen and finish **Setup** with its offsets, wrist pitch readings, and tested limits for all four joints. Keep the pen at the intended drawing angle in the home pose.
-2. Tape the paper down. In **Teach paper**, jog the tip to just touch the upper-left point of a reachable drawing area, a mark directly right of it, and a mark directly below it. Record each point. Set the lift and choose **Use paper area**. The marks use the commanded pen position. Teach them again after moving the paper or reopening the joystick.
-3. In **Sketch**, use **Check path**, then **Air trace** to preview over the marked area. If that looks right, choose **Draw on paper**. The controller centers the drawing in the marked rectangle, preserves its proportions and stroke order, and lifts the pen between strokes and at the end. The app checks the full route against the saved travel limits before sending it.
-
-The sketchpad uses calibrated geometry and taught marks. The camera can help check the motion, and the app can run without a camera feed.
+The [standalone prototype](drawing_arm/drawing_arm.ino) uses a physical joystick and a separate turret calibration. The presentation uses the desktop app and its USB serial controller sketch.

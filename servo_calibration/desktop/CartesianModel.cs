@@ -7,7 +7,8 @@ internal sealed record AngleSample(double CenterDegrees, int ReferencePulse, dou
     internal double Angle(int pulse) => (CenterDegrees + (pulse - AnchorPulse) * DegreesPerPulse) * Math.PI / 180;
     internal double Pulse(double radians) => AnchorPulse + (radians * 180 / Math.PI - CenterDegrees) / DegreesPerPulse;
 
-    internal bool IsValid => AnchorPulse is >= 1000 and <= 2000 && ReferencePulse is >= 1000 and <= 2000 &&
+    internal bool IsValidFor(int channel) => AnchorPulse >= Travel.MinimumPulse && AnchorPulse <= Travel.MaximumPulseFor(channel) &&
+        ReferencePulse >= Travel.MinimumPulse && ReferencePulse <= Travel.MaximumPulseFor(channel) &&
         ReferencePulse != AnchorPulse &&
         double.IsFinite(CenterDegrees) && double.IsFinite(ReferenceDegrees) && CenterDegrees != ReferenceDegrees;
 }
@@ -24,8 +25,8 @@ internal sealed record CartesianProfile(
         double.IsFinite(ToolForward) && double.IsFinite(ToolDrop) &&
         Joints is { Length: CartesianModel.WristPivotJointCount or CartesianModel.JointCount } &&
         (!WristOnly || ToolForward == 0 && ToolDrop == 0) &&
-        Joints.Skip(1).All(joint => joint?.IsValid == true) &&
-        (HasBaseCalibration ? Joints[0]!.IsValid : WristOnly);
+        Enumerable.Range(1, Joints.Length - 1).All(channel => Joints[channel]?.IsValidFor(channel) == true) &&
+        (HasBaseCalibration ? Joints[0]!.IsValidFor(0) : WristOnly);
 }
 
 internal readonly record struct ToolPoint(double X, double Y, double Z)
@@ -81,7 +82,7 @@ internal sealed class CartesianModel
                 limits[channel] = saved.GetValueOrDefault(channel) ?? new Travel(null, null);
                 continue;
             }
-            if (!saved.TryGetValue(channel, out var limit) || !limit.IsValid || limit.Lower == null || limit.Upper == null)
+            if (!saved.TryGetValue(channel, out var limit) || !limit.IsValidFor(channel) || limit.Lower == null || limit.Upper == null)
             {
                 reason = $"Save both travel limits for CH {channel} ({ArmWindow.JointNames[channel]}) in Servo calibration.";
                 return null;

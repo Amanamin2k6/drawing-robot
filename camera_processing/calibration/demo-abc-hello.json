@@ -1,0 +1,59 @@
+{
+  "parked_us": [1380, 1840, 820, 2125, 1745, 0],
+  "transit_us": [1380, 1865, 650, 2270],
+  "roll_change_us": [1380, 1900, 650, 2225],
+  "demo_words": {
+    "ABC": {
+      "colors": ["Red", "Green", "Blue"],
+      "height_mm": 20,
+      "base_offset_us": 0,
+      "top_stroke_extra_press_us": {"C": 5}
+    },
+    "HELLO": {
+      "colors": ["Blue", "Blue", "Blue", "Blue", "Blue"],
+      "height_mm": 18,
+      "base_offset_us": 215,
+      "ink_shoulder_press_us": 10,
+      "top_stroke_extra_press_us": {"O": 5}
+    }
+  },
+  "crayons": {
+    "Red": {
+      "first_contact_us": [1520, 1790, 650, 2300, 2445, 0],
+      "contact_rows_us": [
+        [0, 1770, 595, 2350],
+        [10, 1790, 650, 2300],
+        [20, 1810, 705, 2255]
+      ],
+      "us_per_mm": [3, 0, 0, 0],
+      "lift_offsets_us": [75, -30],
+      "ink_shoulder_press_us": 5,
+      "joint_limits_us": [[1500, 1925], [1750, 1900], [590, 710], [2200, 2400], [2445, 2445]]
+    },
+    "Green": {
+      "first_contact_us": [1520, 1785, 655, 2295, 1745, 0],
+      "contact_rows_us": [
+        [0, 1770, 605, 2340],
+        [10, 1785, 655, 2295],
+        [20, 1805, 705, 2250]
+      ],
+      "us_per_mm": [3, 0, 0, 0],
+      "lift_offsets_us": [80, -30],
+      "ink_shoulder_press_us": 5,
+      "joint_limits_us": [[1500, 1925], [1750, 1900], [590, 710], [2200, 2400], [1745, 1745]]
+    },
+    "Blue": {
+      "first_contact_us": [1520, 1790, 650, 2300, 1045, 0],
+      "contact_rows_us": [
+        [0, 1775, 595, 2350],
+        [2.5, 1780, 610, 2340],
+        [10, 1790, 650, 2300],
+        [20, 1800, 705, 2250]
+      ],
+      "us_per_mm": [3, 0, 0, 0],
+      "lift_offsets_us": [75, -30],
+      "ink_shoulder_press_us": 0,
+      "joint_limits_us": [[1500, 1940], [1750, 1900], [590, 710], [2200, 2400], [1045, 1045]]
+    }
+  }
+}

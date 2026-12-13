@@ -8,22 +8,29 @@ namespace ServoCalibration;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new CalibrationWindow());
+        if (args is ["--cameras"])
+        {
+            using var instance = new Mutex(true, @"Local\DrawingRobot.Cameras", out bool isFirst);
+            if (isFirst) Application.Run(new CameraWindow());
+            else MessageBox.Show("The camera window is already open.", "Drawing Robot Cameras");
+        }
+        else Application.Run(new CalibrationWindow());
     }
 }
 
 internal sealed record Travel(int? Lower, int? Upper, int? Home = null)
 {
-    internal const int MinimumPulse = 1000;
-    internal const int MaximumPulse = 2000;
+    internal const int MinimumPulse = 500;
     internal const int DefaultHome = 1500;
+    internal const int WristPitchChannel = 3;
+    internal static int MaximumPulseFor(int channel) => channel == WristPitchChannel ? 3000 : 2500;
     internal int StartPulse => Home ?? DefaultHome;
-    internal bool IsValid => StartPulse is >= MinimumPulse and <= MaximumPulse && StartPulse % 5 == 0 &&
-        (Lower == null || Lower >= MinimumPulse && Lower < StartPulse) &&
-        (Upper == null || Upper > StartPulse && Upper <= MaximumPulse);
+    internal bool IsValidFor(int channel) => StartPulse >= MinimumPulse && StartPulse <= MaximumPulseFor(channel) &&
+        StartPulse % 5 == 0 && (Lower == null || Lower >= MinimumPulse && Lower < StartPulse) &&
+        (Upper == null || Upper > StartPulse && Upper <= MaximumPulseFor(channel));
 }
 
 internal sealed class CalibrationWindow : Form
@@ -54,7 +61,7 @@ internal sealed class CalibrationWindow : Form
     private readonly JogPad pad = new();
     private readonly CheckBox useSavedJogLimits = new() { Text = "Use saved jog limits", AutoSize = true };
     private readonly CheckBox unloaded = new() { Text = "Servo is unloaded and has room to turn", AutoSize = true };
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 40 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 20 };
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly Dictionary<int, Travel> limits = LoadLimits();
     private readonly Button connect, armControl, homeControl, enable, stop, left, right, hold, moveTo, widenLower, widenUpper, markLower, markUpper, clearSaved;
@@ -91,7 +98,9 @@ internal sealed class CalibrationWindow : Form
         ForeColor = Ink;
         Font = new Font("Segoe UI", 10);
 
-        Add(new Label { Text = "Servo calibration", Font = new Font("Segoe UI", 25, FontStyle.Bold) }, 24, 16, 612, 51);
+        Add(new Label { Text = "Servo calibration", Font = new Font("Segoe UI", 25, FontStyle.Bold) }, 24, 16, 440, 51);
+        MakeButton("Cameras…", 480, 21, 152, (_, _) =>
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--cameras")));
         status.ForeColor = Muted;
         Add(status, 28, 72, 322, 36);
         homeControl = MakeButton("Home pulse…", 355, 66, 115, (_, _) => EditHome());
@@ -157,7 +166,7 @@ internal sealed class CalibrationWindow : Form
 
     private Travel Saved => limits.GetValueOrDefault(channels.SelectedIndex) ?? new Travel(null, null);
     private int Minimum => (useSavedJogLimits.Checked ? Saved.Lower : null) ?? Travel.MinimumPulse;
-    private int Maximum => (useSavedJogLimits.Checked ? Saved.Upper : null) ?? Travel.MaximumPulse;
+    private int Maximum => (useSavedJogLimits.Checked ? Saved.Upper : null) ?? Travel.MaximumPulseFor(channels.SelectedIndex);
     private int JogAmount => JogAmounts[jogAmount.SelectedIndex];
     private int Target => targetSlider.Value * Step;
     private bool CanJog => ready && active >= 0 && !waiting && destination == null;
@@ -183,7 +192,7 @@ internal sealed class CalibrationWindow : Form
 
     private void RefreshPorts()
     {
-        string prefer = ports.Text.Length == 0 ? "COM3" : ports.Text;
+        string prefer = ports.Text;
         ports.Items.Clear();
         ports.Items.AddRange(SerialPort.GetPortNames().Order().Cast<object>().ToArray());
         int index = ports.Items.IndexOf(prefer);
@@ -516,7 +525,7 @@ internal sealed class CalibrationWindow : Form
         int channel = channels.SelectedIndex;
         var saved = Saved;
         int lowest = saved.Lower is int lowerLimit ? (lowerLimit / Step + 1) * Step : Travel.MinimumPulse;
-        int highest = saved.Upper is int upperLimit ? ((upperLimit - 1) / Step) * Step : Travel.MaximumPulse;
+        int highest = saved.Upper is int upperLimit ? ((upperLimit - 1) / Step) * Step : Travel.MaximumPulseFor(channel);
         int initial = active == channel ? (int)Math.Round((double)pulse / Step) * Step : saved.StartPulse;
         using var dialog = new Form
         {
@@ -578,7 +587,7 @@ internal sealed class CalibrationWindow : Form
             {
                 var stored = JsonSerializer.Deserialize<Dictionary<int, Travel>>(File.ReadAllText(LimitsFile));
                 if (stored != null)
-                    return stored.Where(pair => pair.Key is >= 0 and <= 5 && pair.Value?.IsValid == true).ToDictionary();
+                    return stored.Where(pair => pair.Key is >= 0 and <= 5 && pair.Value?.IsValidFor(pair.Key) == true).ToDictionary();
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }

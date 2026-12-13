@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Drawing Robot Cameras</title>
+  <link rel="stylesheet" href="cameras.css">
+  <script defer src="cameras.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Drawing Robot Cameras</h1>
+      <div class="actions">
+        <button id="find" type="button">Find cameras</button>
+        <button id="preview" class="primary" type="button" disabled>Start previews</button>
+      </div>
+    </header>
+    <p id="camera-status" class="status" role="status">Connect your cameras, then choose Find cameras.</p>
+
+    <section id="sharing" aria-labelledby="sharing-heading">
+      <div>
+        <h2 id="sharing-heading">Local camera sharing</h2>
+        <p id="share-status" class="status" role="status">Sharing is off. Previews are visible in this window.</p>
+      </div>
+      <button id="share" type="button" disabled>Share locally</button>
+    </section>
+
+    <div class="views">
+      <section aria-labelledby="top-heading">
+        <h2 id="top-heading">Top camera</h2>
+        <select id="top-device" aria-labelledby="top-heading" disabled>
+          <option value="">Choose a camera</option>
+        </select>
+        <div class="viewport">
+          <video id="top-video" autoplay muted playsinline aria-label="Top camera preview"></video>
+          <p>Paper and drawing area</p>
+        </div>
+      </section>
+      <section aria-labelledby="side-heading">
+        <h2 id="side-heading">Side camera</h2>
+        <select id="side-device" aria-labelledby="side-heading" disabled>
+          <option value="">Choose a camera</option>
+        </select>
+        <div class="viewport">
+          <video id="side-video" autoplay muted playsinline aria-label="Side camera preview"></video>
+          <p>Pen height and arm clearance</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

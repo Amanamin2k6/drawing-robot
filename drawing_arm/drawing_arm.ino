@@ -1,7 +1,7 @@
 // drawing_arm.ino — ROT3U 6DOF arm as a 3-DOF joystick drawing robot with pen revolver
 // Hardware: ELEGOO Mega 2560 + PCA9685 (I2C 0x40) + MG996R servos
 // Library:  Adafruit PWM Servo Driver Library (Arduino Library Manager)
-// STATUS:   UNTESTED — never compiled or run on hardware. IK math hand-checked only.
+// Standalone prototype. Measure and calibrate the linkage before use.
 
 #include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>

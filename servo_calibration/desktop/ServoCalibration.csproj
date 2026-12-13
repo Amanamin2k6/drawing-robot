@@ -8,6 +8,15 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <EmbeddedResource Include="../../camera_processing/alphabet.json" LogicalName="DrawingRobot.Alphabet.json" />
+    <None Update="Cameras\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="RemoveWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <!-- The WebView2 package also adds a WPF reference, which this WinForms app does not use. -->
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 </Project>

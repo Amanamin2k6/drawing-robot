@@ -61,9 +61,9 @@ internal sealed class EffectorWindow : Form
         var travel = Enumerable.Range(0, CartesianModel.JointCount)
             .Select(channel => limits.GetValueOrDefault(channel) ?? new Travel(null, null)).ToArray();
         homePulses = travel.Select(joint => joint.StartPulse).ToArray();
-        jointJogRanges = travel.Select(joint => (
+        jointJogRanges = travel.Select((joint, channel) => (
             Math.Max(joint.Lower ?? Travel.MinimumPulse, joint.StartPulse - (joint.Lower.HasValue ? 50 : 25)),
-            Math.Min(joint.Upper ?? Travel.MaximumPulse, joint.StartPulse + (joint.Upper.HasValue ? 50 : 25)))).ToArray();
+            Math.Min(joint.Upper ?? Travel.MaximumPulseFor(channel), joint.StartPulse + (joint.Upper.HasValue ? 50 : 25)))).ToArray();
         Text = "Drawing Robot — End Effector Joystick";
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterParent;

@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.45 'Segoe UI', sans-serif;
+  color: #192c34;
+  background: #f6f8f6;
+  --accent: #006a61;
+  --border: #cdd8d4;
+  --muted: #4b6066;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1500px; margin: auto; padding: 28px 32px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(25px, 4vw, 34px); line-height: 1.15; }
+h2 { font-size: 17px; font-weight: 650; }
+
+header, #sharing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.status { color: var(--muted); }
+#camera-status { margin: 12px 0 18px; }
+
+.views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+section { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+#sharing { margin-bottom: 16px; }
+#sharing .status { margin-top: 2px; }
+#sharing[data-sharing] { border-color: var(--accent); }
+
+button, select {
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  padding: 6px 12px;
+}
+
+button { font-weight: 600; cursor: pointer; }
+button:not(:disabled):hover { background: #edf5f1; }
+button.primary:not(:disabled) { color: white; background: var(--accent); border-color: var(--accent); }
+button.primary:not(:disabled):hover { background: #00554e; }
+button:disabled, select:disabled { color: #65747a; background: #f2f5f3; cursor: default; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select { margin: 9px 0 12px; width: 100%; }
+
+.viewport {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(120px, calc(100dvh - 325px), 580px);
+  overflow: hidden;
+  border-radius: 5px;
+  background: #172629;
+  color: #d3e0dc;
+  text-align: center;
+}
+
+.viewport p { z-index: 1; }
+video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+video[data-live] + p { visibility: hidden; }
+
+@media (max-width: 640px) {
+  main { padding: 20px; }
+  .views { grid-template-columns: minmax(0, 1fr); }
+  .viewport { height: auto; aspect-ratio: 16 / 10; }
+}

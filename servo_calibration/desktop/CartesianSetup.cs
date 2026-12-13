@@ -107,7 +107,7 @@ internal sealed class CartesianSetup : Form
                 !double.TryParse(jointAngles[channel, 1].Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double firstAngle) ||
                 !int.TryParse(jointAngles[channel, 2].Text, out int secondPulse) ||
                 !double.TryParse(jointAngles[channel, 3].Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double secondAngle) ||
-                !(samples[channel] = new AngleSample(firstAngle, secondPulse, secondAngle, firstPulse)).IsValid)
+                !(samples[channel] = new AngleSample(firstAngle, secondPulse, secondAngle, firstPulse)).IsValidFor(channel))
             {
                 error.Text = $"CH {channel} needs two different pulses and two measured angles.";
                 jointAngles[channel, 0].Focus();
